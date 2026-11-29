@@ -1,3 +1,6 @@
+import os
+import aiohttp
+from pathlib import Path
 from aiogram import Router, types, F
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
@@ -9,7 +12,7 @@ from database.models import User, Caregiver, Patient
 from sqlalchemy.orm import selectinload
 from states.registration import RegistrationForm
 from states.surveys import SurveyFlow
-from keyboards.inline import start_registration_kb,survey_keyboard
+from keyboards.inline import start_registration_kb, survey_keyboard, ready_to_start_kb, course_menu_kb, podcasts_menu_kb, videos_menu_kb
 from keyboards.reply import (
     education_keyboard, 
     copd_stage_keyboard, 
@@ -20,6 +23,11 @@ from keyboards.reply import (
 )
 
 router = Router()
+
+# برای روشن یا خاموش کردن اجبار تکمیل ۳ پرسشنامه، مقدار زیر را True یا False بگذارید
+# (یا در فایل .env متغیر REQUIRE_SURVEYS=false قرار دهید)
+DEFAULT_REQUIRE_SURVEYS = True
+REQUIRE_SURVEYS = os.getenv("REQUIRE_SURVEYS", str(DEFAULT_REQUIRE_SURVEYS)).strip().lower() in ("1", "true", "yes", "on")
 
 # آدرس فرم‌های شما در پرسیان
 SURVEY_URLS = {
@@ -49,29 +57,37 @@ async def cmd_start(message: types.Message, state: FSMContext, session: AsyncSes
         await send_welcome_and_register(message, state)
         return
 
-    # حالت سوم: فرم ۱۷ فیلدی پر شده، اما پرسشنامه‌ها ناقص است
-    if not user.survey1_submission_id:
+    # حالت سوم: فرم ۱۷ فیلدی پر شده، اما پرسشنامه‌ها ناقص است (در صورت فعال بودن اجبار پرسشنامه)
+    if REQUIRE_SURVEYS and not user.survey1_submission_id:
         await state.set_state(SurveyFlow.waiting_for_survey_1)
         await message.answer(
             "👋 شما قبلاً ثبت‌نام اولیه را انجام داده‌اید. لطفاً پرسشنامه اول را تکمیل کنید:",
             reply_markup=survey_keyboard(SURVEY_URLS[1], bale_id, 1)
         )
-    elif not user.survey2_submission_id:
+    elif REQUIRE_SURVEYS and not user.survey2_submission_id:
         await state.set_state(SurveyFlow.waiting_for_survey_2)
         await message.answer(
             "👋 خوش برگشتید! شما پرسشنامه اول را تکمیل کرده‌اید. لطفاً پرسشنامه دوم را پر کنید:",
             reply_markup=survey_keyboard(SURVEY_URLS[2], bale_id, 2)
         )
-    elif not user.survey3_submission_id:
+    elif REQUIRE_SURVEYS and not user.survey3_submission_id:
         await state.set_state(SurveyFlow.waiting_for_survey_3)
         await message.answer(
             "👋 فقط یک قدم تا پایان مانده! لطفاً پرسشنامه آخر را تکمیل کنید:",
             reply_markup=survey_keyboard(SURVEY_URLS[3], bale_id, 3)
         )
     else:
-        # حالت چهارم: همه شناسه‌ها پر هستند (کار تمام شده است)
-        await state.clear()
-        await message.answer("✅ ثبت‌نام و ارزیابی‌های شما کاملاً انجام شده است. به منوی اصلی ربات خوش آمدید!")
+        # حالت چهارم: همه شناسه‌ها پر هستند یا اجبار پرسشنامه خاموش است
+        await send_course_ready_message(message, state)
+
+
+async def send_course_ready_message(message: types.Message, state: FSMContext):
+    """پاک کردن وضعیت و نمایش پیام ورود به دوره همراه با دکمه شروع."""
+    await state.clear()
+    await message.answer(
+        "🌱 یک قدم تازه برای مراقبتی بهتر!\n\nشما که هر روز با عشق و مسئولیت از عزیزانتان مراقبت می‌کنید، حالا نوبت شماست که حمایت شوید. ❤️\n\n🚀 فراخوان ورود به دوره انگیزشی «همراه مراقب»\nبه جمع مراقبان توانمند بپیوندید! در این دوره قرار است یاد بگیرید، مهارت‌های خود را ارتقا دهید و با آگاهی، اعتمادبه‌نفس و انرژی بیشتری از عزیزانتان مراقبت کنید.\n\n⏳ همین حالا وارد دوره شوید و این مسیر تازه را با ما آغاز کنید.\n\n✨ مراقبت بهتر، از مراقب توانمندتر شروع می‌شود!",
+        reply_markup=ready_to_start_kb()
+    )
 
 async def send_welcome_and_register(message: types.Message, state: FSMContext):
     """تابع کمکی برای جلوگیری از تکرار کدهای پیام خوشامدگویی"""
@@ -108,6 +124,194 @@ async def catch_photo_id(message: types.Message):
         "📸 شناسه جدید و معتبر عکس شما:\n\n"
         f"<code>{photo_id}</code>\n\n"
         "این شناسه را کپی کرده و در متغیر FILE_ID در کد خود جایگزین کنید."
+    )
+
+
+COURSE_MENU_TEXT = (
+    "📚 به بخش محتوای توانمندسازی دوره «همراه مراقب» خوش آمدید!\n\n"
+    "لطفاً یکی از بخش‌های زیر را انتخاب کنید:"
+)
+
+PODCASTS_DIR = Path("media/podcasts")
+VIDEOS_DIR = Path("media/videos")
+BOOKLET_DIR = Path("media/booklet")
+BOOKLET_TITLE = "توانمندسازی مراقبین"
+_MEDIA_FILE_IDS: dict[str, str] = {}
+
+PODCASTS = {
+    "podcast_1": {"title": "ارتباط و مراقبت موثر از بیمار در منزل", "stem": "podcast_1"},
+    "podcast_2": {"title": "شفقت به خود، ابزار بقا برای مراقبین", "stem": "podcast_2"},
+}
+
+VIDEOS = {
+    "video_1": {"title": "اکسیژن تراپی در منزل", "stem": "video_1"},
+    "video_2": {"title": "اهمیت ترک سیگار", "stem": "video_2"},
+    "video_3": {"title": "ایمنی کپسول اکسیژن در منزل", "stem": "video_3"},
+    "video_4": {"title": "راهنمای ترک سیگار", "stem": "video_4"},
+    "video_5": {"title": "راهنمای جامع اسپری تنفسی", "stem": "video_5"},
+    "video_6": {"title": "سیگار الکترونیکی", "stem": "video_6"},
+    "video_7": {"title": "مراقبت در منزل از بیماران", "stem": "video_7"},
+    "video_8": {"title": "نحوه استفاده از کپسول استنشاقی", "stem": "video_8"},
+}
+
+
+async def _send_bale_media(
+    callback: types.CallbackQuery,
+    media_key: str,
+    file_path: Path,
+    media_type: str,
+    caption: str,
+    title: str | None = None,
+):
+    """ارسال مستقیم فایل به API بله و کش کردن file_id برای دفعات بعدی."""
+    cached_file_id = _MEDIA_FILE_IDS.get(media_key)
+    if cached_file_id:
+        if media_type == "audio":
+            await callback.message.answer_audio(audio=cached_file_id, title=title, caption=caption)
+        elif media_type == "video":
+            await callback.message.answer_video(video=cached_file_id, caption=caption)
+        else:
+            await callback.message.answer_document(document=cached_file_id, caption=caption)
+        return
+
+    endpoints = {
+        "audio": ("sendAudio", "audio/mp4" if file_path.suffix.lower() == ".m4a" else "audio/mpeg"),
+        "video": ("sendVideo", "video/mp4"),
+        "document": ("sendDocument", "application/pdf"),
+    }
+    endpoint, content_type = endpoints[media_type]
+
+    form = aiohttp.FormData()
+    form.add_field("chat_id", str(callback.message.chat.id))
+    form.add_field("caption", caption)
+    if media_type == "audio" and title:
+        form.add_field("title", title)
+
+    with open(file_path, "rb") as media_file:
+        form.add_field(media_type, media_file, filename=file_path.name, content_type=content_type)
+        async with aiohttp.ClientSession() as http_session:
+            async with http_session.post(
+                f"https://tapi.bale.ai/bot{callback.bot.token}/{endpoint}",
+                data=form,
+                timeout=aiohttp.ClientTimeout(total=300),
+            ) as resp:
+                data = await resp.json()
+
+    if data.get("ok"):
+        file_id = (data.get("result", {}).get(media_type) or {}).get("file_id")
+        if file_id:
+            _MEDIA_FILE_IDS[media_key] = file_id
+    else:
+        print(f"❌ Bale {endpoint} error: {data}")
+        await callback.message.answer("⚠️ خطا در ارسال فایل. لطفاً چند دقیقه دیگر دوباره تلاش کنید.")
+
+
+@router.callback_query(F.data == "start_course")
+async def process_start_course(callback: types.CallbackQuery):
+    await callback.message.answer(
+        COURSE_MENU_TEXT,
+        reply_markup=course_menu_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "back_to_course_menu")
+async def process_back_to_course_menu(callback: types.CallbackQuery):
+    await callback.message.edit_text(
+        COURSE_MENU_TEXT,
+        reply_markup=course_menu_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "course_podcasts")
+async def process_course_podcasts(callback: types.CallbackQuery):
+    await callback.message.edit_text(
+        "🎙 بخش پادکست‌ها\n\nلطفاً پادکست مورد نظر خود را انتخاب کنید:",
+        reply_markup=podcasts_menu_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "course_videos")
+async def process_course_videos(callback: types.CallbackQuery):
+    await callback.message.edit_text(
+        "🎬 بخش فیلم‌ها\n\nلطفاً فیلم آموزشی مورد نظر خود را انتخاب کنید:",
+        reply_markup=videos_menu_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "course_booklet")
+async def process_course_booklet(callback: types.CallbackQuery):
+    booklet_path = next(
+        (
+            BOOKLET_DIR / name
+            for name in (f"{BOOKLET_TITLE}.pdf", "booklet.pdf")
+            if (BOOKLET_DIR / name).is_file()
+        ),
+        None,
+    )
+    if not booklet_path:
+        await callback.answer("⚠️ فایل کتابچه هنوز در سرور قرار داده نشده است.", show_alert=True)
+        return
+
+    await callback.answer("⏳ در حال ارسال کتابچه...")
+    await _send_bale_media(
+        callback=callback,
+        media_key="course_booklet",
+        file_path=booklet_path,
+        media_type="document",
+        caption=f"📘 کتابچه «{BOOKLET_TITLE}»",
+    )
+
+
+@router.callback_query(F.data.in_(PODCASTS.keys()))
+async def process_send_podcast(callback: types.CallbackQuery):
+    podcast = PODCASTS[callback.data]
+    title = podcast["title"]
+    stem = podcast["stem"]
+
+    audio_path = next(
+        (PODCASTS_DIR / f"{stem}{ext}" for ext in (".mp3", ".m4a") if (PODCASTS_DIR / f"{stem}{ext}").is_file()),
+        None,
+    )
+    if not audio_path:
+        await callback.answer("⚠️ فایل این پادکست هنوز در سرور قرار داده نشده است.", show_alert=True)
+        return
+
+    await callback.answer("⏳ در حال ارسال پادکست...")
+    await _send_bale_media(
+        callback=callback,
+        media_key=callback.data,
+        file_path=audio_path,
+        media_type="audio",
+        caption=f"🎧 {title}",
+        title=title,
+    )
+
+
+@router.callback_query(F.data.in_(VIDEOS.keys()))
+async def process_send_video(callback: types.CallbackQuery):
+    video = VIDEOS[callback.data]
+    title = video["title"]
+    stem = video["stem"]
+
+    video_path = next(
+        (VIDEOS_DIR / f"{stem}{ext}" for ext in (".mp4", ".mkv", ".mov") if (VIDEOS_DIR / f"{stem}{ext}").is_file()),
+        None,
+    )
+    if not video_path:
+        await callback.answer("⚠️ فایل این فیلم هنوز در سرور قرار داده نشده است.", show_alert=True)
+        return
+
+    await callback.answer("⏳ در حال ارسال فیلم...")
+    await _send_bale_media(
+        callback=callback,
+        media_key=callback.data,
+        file_path=video_path,
+        media_type="video",
+        caption=f"🎬 {title}",
     )
 
 
@@ -291,7 +495,14 @@ async def process_pt_duration(message: types.Message, state: FSMContext, session
     # ==========================================
     # تغییرات جدید: اتصال به جریان پرسشنامه‌ها
     # ==========================================
-    
+    if not REQUIRE_SURVEYS:
+        await message.answer(
+            "🎉 ثبت‌نام اولیه شما با موفقیت در سیستم ذخیره شد!",
+            reply_markup=ReplyKeyboardRemove()
+        )
+        await send_course_ready_message(message, state)
+        return
+
     # ۱. انتقال به وضعیت پرسشنامه اول (به جای state.clear)
     await state.set_state(SurveyFlow.waiting_for_survey_1)
     
