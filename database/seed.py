@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -128,9 +129,12 @@ async def seed_course_data(
 
 
 async def seed_if_empty() -> None:
+    force = os.getenv("FORCE_SEED", "").strip().lower() in ("1", "true", "yes", "on")
     async with async_session() as session:
-        media_inserted, days_inserted = await seed_course_data(session, force=False)
-        if media_inserted or days_inserted:
+        media_inserted, days_inserted = await seed_course_data(session, force=force)
+        if force:
+            print(f"✅ Force-synced course data from JSON ({media_inserted} new media, {days_inserted} new days).")
+        elif media_inserted or days_inserted:
             print(f"✅ Seeded course data: {media_inserted} media items, {days_inserted} daily messages.")
 
 
