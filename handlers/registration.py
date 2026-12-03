@@ -1,4 +1,6 @@
+import asyncio
 import os
+import aiohttp
 from aiogram import Router, types, F
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
@@ -10,7 +12,12 @@ from database.models import User, Caregiver, Patient
 from sqlalchemy.orm import selectinload
 from states.registration import RegistrationForm
 from states.surveys import SurveyFlow
-from keyboards.inline import start_registration_kb, survey_keyboard, ready_to_start_kb
+from keyboards.inline import (
+    start_registration_kb,
+    survey_keyboard,
+    ready_to_start_kb,
+    optional_surveys_and_course_kb,
+)
 from keyboards.reply import (
     education_keyboard, 
     copd_stage_keyboard, 
@@ -33,6 +40,98 @@ SURVEY_URLS = {
     2: "https://porsian.ir/s/zoRrNN/",
     3: "https://porsian.ir/s/JkqU1B/"
 }
+
+SURVEY_LABELS = {
+    1: "پرسشنامه اول",
+    2: "پرسشنامه دوم",
+    3: "پرسشنامه سوم",
+}
+
+SURVEY_ATTRS = {
+    1: "survey1_submission_id",
+    2: "survey2_submission_id",
+    3: "survey3_submission_id",
+}
+
+
+async def _check_single_survey_porsian(
+    http_session: aiohttp.ClientSession,
+    bale_id: int,
+    step: int,
+) -> tuple[int, str | None]:
+    short_code = SURVEY_URLS[step].rstrip("/").split("/")[-1]
+    api_endpoint = f"https://porsian.ir/api/bot-check/?bale_id={bale_id}&short_code={short_code}"
+    try:
+        async with http_session.get(api_endpoint, timeout=aiohttp.ClientTimeout(total=3)) as resp:
+            if resp.status == 200:
+                data = await resp.json()
+                if data.get("is_completed") is True:
+                    return step, str(data.get("submission_id") or "completed")
+    except Exception:
+        pass
+    return step, None
+
+
+async def _sync_pending_surveys_from_porsian(user: User, session: AsyncSession) -> None:
+    """استعلام سریع وضعیت پرسشنامه‌های تکمیل‌نشده از پرسیان و به‌روزرسانی دیتابیس."""
+    missing_steps = [step for step, attr in SURVEY_ATTRS.items() if not getattr(user, attr)]
+    if not missing_steps:
+        return
+
+    async with aiohttp.ClientSession() as http_session:
+        results = await asyncio.gather(
+            *(_check_single_survey_porsian(http_session, user.bale_id, step) for step in missing_steps)
+        )
+
+    updated = False
+    for step, submission_id in results:
+        if submission_id:
+            setattr(user, SURVEY_ATTRS[step], submission_id)
+            updated = True
+    if updated:
+        await session.commit()
+
+
+def _build_survey_report_lines(user: User) -> tuple[list[str], list[tuple[int, str, str]]]:
+    lines = ["📋 *گزارش وضعیت پرسشنامه‌های شما:*", ""]
+    pending: list[tuple[int, str, str]] = []
+    for step in (1, 2, 3):
+        is_done = bool(getattr(user, SURVEY_ATTRS[step]))
+        status = "✅ تکمیل شده" if is_done else "❌ تکمیل نشده"
+        lines.append(f"• {SURVEY_LABELS[step]}: {status}")
+        if not is_done:
+            pending.append((step, SURVEY_LABELS[step], SURVEY_URLS[step]))
+    return lines, pending
+
+
+async def send_survey_report_and_course(
+    message: types.Message,
+    state: FSMContext,
+    user: User,
+    session: AsyncSession,
+    check_remote: bool = True,
+):
+    """نمایش گزارش وضعیت پرسشنامه‌ها و هدایت به دوره (با لینک پرسشنامه‌های ناقص در صورت REQUIRE_SURVEYS=False)."""
+    await state.clear()
+    if check_remote:
+        await _sync_pending_surveys_from_porsian(user, session)
+
+    report_lines, pending = _build_survey_report_lines(user)
+
+    if pending:
+        report_lines.extend([
+            "",
+            "تکمیل پرسشنامه‌ها به شخصی‌سازی بهتر آموزش‌ها کمک می‌کند. می‌توانید از لینک‌های زیر آن‌ها را تکمیل کنید یا مستقیماً وارد دوره شوید:",
+        ])
+        await message.answer(
+            "\n".join(report_lines),
+            reply_markup=optional_surveys_and_course_kb(pending, user.bale_id),
+        )
+        return
+
+    report_lines.extend(["", "🎉 تمام پرسشنامه‌های شما با موفقیت تکمیل شده‌اند!"])
+    await message.answer("\n".join(report_lines))
+    await send_course_ready_message(message, state)
 
 @router.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext, session: AsyncSession):
@@ -76,7 +175,7 @@ async def cmd_start(message: types.Message, state: FSMContext, session: AsyncSes
         )
     else:
         # حالت چهارم: همه شناسه‌ها پر هستند یا اجبار پرسشنامه خاموش است
-        await send_course_ready_message(message, state)
+        await send_survey_report_and_course(message, state, user, session)
 
 
 async def send_course_ready_message(message: types.Message, state: FSMContext):
@@ -310,7 +409,11 @@ async def process_pt_duration(message: types.Message, state: FSMContext, session
             "🎉 ثبت‌نام اولیه شما با موفقیت در سیستم ذخیره شد!",
             reply_markup=ReplyKeyboardRemove()
         )
-        await send_course_ready_message(message, state)
+        user = await session.get(User, bale_id)
+        if user:
+            await send_survey_report_and_course(message, state, user, session, check_remote=False)
+        else:
+            await send_course_ready_message(message, state)
         return
 
     # ۱. انتقال به وضعیت پرسشنامه اول (به جای state.clear)

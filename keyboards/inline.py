@@ -32,6 +32,19 @@ def ready_to_start_kb():
     ])
 
 
+def optional_surveys_and_course_kb(
+    pending_surveys: list[tuple[int, str, str]],
+    bale_id: int,
+) -> InlineKeyboardMarkup:
+    """لینک پرسشنامه‌های تکمیل‌نشده (در حالت REQUIRE_SURVEYS=False) به همراه دکمه ورود به دوره."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for _, label, base_url in pending_surveys:
+        dynamic_url = f"{base_url}?bale_id={bale_id}"
+        rows.append([InlineKeyboardButton(text=f"📝 {label}", url=dynamic_url)])
+    rows.append([InlineKeyboardButton(text="🚀 ورود به دوره", callback_data="start_course")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def course_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [

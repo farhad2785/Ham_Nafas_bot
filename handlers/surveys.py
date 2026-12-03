@@ -3,7 +3,7 @@ from aiogram import Router, types, F
 from aiogram.fsm.context import FSMContext
 
 from states.surveys import SurveyFlow
-from keyboards.inline import survey_keyboard
+from keyboards.inline import survey_keyboard, ready_to_start_kb
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database.models import User
@@ -88,5 +88,7 @@ async def process_next_survey(message: types.Message, state: FSMContext, current
         )
     elif current_step == 3:
         await state.clear()
-        # await message.answer("🎉 تبریک! تمام مراحل ثبت‌نام و ارزیابی اولیه با موفقیت به پایان رسید.\nحالا می‌توانید از امکانات اصلی ربات استفاده کنید.")
-        await message.answer("🎉 تبریک! تمام مراحل ثبت‌نام و ارزیابی اولیه با موفقیت به پایان رسید.\n\n🌱 یک قدم تازه برای مراقبتی بهتر!\n\nشما که هر روز با عشق و مسئولیت از عزیزانتان مراقبت می‌کنید، حالا نوبت شماست که حمایت شوید. ❤️\n\n🚀 فراخوان ورود به دوره انگیزشی «همراه مراقب»\nبه جمع مراقبان توانمند بپیوندید! در این دوره قرار است یاد بگیرید، مهارت‌های خود را ارتقا دهید و با آگاهی، اعتمادبه‌نفس و انرژی بیشتری از عزیزانتان مراقبت کنید.\n\n⏳ همین حالا وارد دوره شوید و این مسیر تازه را با ما آغاز کنید.\n\n✨ مراقبت بهتر، از مراقب توانمندتر شروع می‌شود!")
+        await message.answer(
+            "🎉 تبریک! تمام مراحل ثبت‌نام و ارزیابی اولیه با موفقیت به پایان رسید.\n\n🌱 یک قدم تازه برای مراقبتی بهتر!\n\nشما که هر روز با عشق و مسئولیت از عزیزانتان مراقبت می‌کنید، حالا نوبت شماست که حمایت شوید. ❤️\n\n🚀 فراخوان ورود به دوره انگیزشی «همراه مراقب»\nبه جمع مراقبان توانمند بپیوندید! در این دوره قرار است یاد بگیرید، مهارت‌های خود را ارتقا دهید و با آگاهی، اعتمادبه‌نفس و انرژی بیشتری از عزیزانتان مراقبت کنید.\n\n⏳ همین حالا وارد دوره شوید و این مسیر تازه را با ما آغاز کنید.\n\n✨ مراقبت بهتر، از مراقب توانمندتر شروع می‌شود!",
+            reply_markup=ready_to_start_kb(),
+        )
