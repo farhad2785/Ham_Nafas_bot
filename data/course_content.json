@@ -63,8 +63,8 @@
     {
       "id": "V06",
       "media_type": "video",
-      "title": "کلیپ dr.m.darban ـ ۲۰۲۵",
-      "description": "۰:۵۹؛ عنوان قطعی نیازمند بازبینی",
+      "title": "کپسول استنشاقی",
+      "description": "نحوه استفاده از کپسول استنشاقی",
       "purpose": "تکمیل آموزش کوتاه پس از تأیید",
       "status": "pending_review",
       "file_path": "media/videos/video_8.mp4",
@@ -73,8 +73,8 @@
     {
       "id": "V07",
       "media_type": "video",
-      "title": "کلیپ dr.m.darban ـ ۲۰۲۶",
-      "description": "۱:۲۰؛ عنوان قطعی نیازمند بازبینی",
+      "title": "سیگار الکترونیکی",
+      "description": "برای ترک سیگار، کدام را انتخاب کنیم؟",
       "purpose": "تکمیل آموزش کوتاه پس از تأیید",
       "status": "pending_review",
       "file_path": "media/videos/video_6.mp4",
@@ -83,8 +83,8 @@
     {
       "id": "V08",
       "media_type": "video",
-      "title": "فایل 20261109_092545(1)",
-      "description": "۰:۳۷؛ گفتاری، موضوع تأیید نشده",
+      "title": "اهمیت ترک سیگار",
+      "description" : "ترک سیگار جزو اصول درمان می باشد",
       "purpose": "منبع مشروط؛ عدم انتشار تا تأیید",
       "status": "pending_review",
       "file_path": "media/videos/video_2.mp4",

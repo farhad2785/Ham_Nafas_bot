@@ -1,4 +1,3 @@
-import html
 import math
 from pathlib import Path
 
@@ -83,9 +82,9 @@ async def _send_media_item(
     """ارسال فایل رسانه‌ای از طریق bale_file_id ذخیره‌شده در دیتابیس یا آپلود و ذخیره آن."""
     bale_kind = _bale_media_kind(item.media_type)
     icon = MEDIA_TYPE_ICONS.get(item.media_type, "📄")
-    caption = f"{icon} <b>{html.escape(item.title)}</b>"
+    caption = f"{icon} *{item.title}*"
     if item.description:
-        caption += f"\n{html.escape(item.description)}"
+        caption += f"\n{item.description}"
 
     if item.bale_file_id:
         try:
@@ -129,7 +128,6 @@ async def _send_media_item(
     form = aiohttp.FormData()
     form.add_field("chat_id", str(callback.message.chat.id))
     form.add_field("caption", caption)
-    form.add_field("parse_mode", "HTML")
     if bale_kind == "audio" and item.title:
         form.add_field("title", item.title)
 
@@ -212,9 +210,9 @@ def _format_feedback_for_response(
     if day_msg.correct_option is not None:
         is_correct = selected_option == day_msg.correct_option
         if is_correct:
-            return True, "✅ <b>پاسخ درست!</b>", day_msg.feedback_correct or "آفرین؛ پاسخ شما درست است."
-        return False, "❌ <b>پاسخ نادرست</b>", day_msg.feedback_incorrect or "پاسخ انتخابی مناسب نیست."
-    return None, "💡 <b>پاسخ شما ثبت شد</b>", day_msg.feedback_neutral or "سپاس از پاسخ شما."
+            return True, "✅ *پاسخ درست!*", day_msg.feedback_correct or "آفرین؛ پاسخ شما درست است."
+        return False, "❌ *پاسخ نادرست*", day_msg.feedback_incorrect or "پاسخ انتخابی مناسب نیست."
+    return None, "💡 *پاسخ شما ثبت شد*", day_msg.feedback_neutral or "سپاس از پاسخ شما."
 
 
 # ==========================================
@@ -247,7 +245,7 @@ async def process_course_podcasts(callback: types.CallbackQuery, session: AsyncS
         return
 
     await callback.message.edit_text(
-        "🎙 <b>بخش پادکست‌ها</b>\n\nلطفاً پادکست مورد نظر خود را انتخاب کنید:",
+        "🎙 *بخش پادکست‌ها*\n\nلطفاً پادکست مورد نظر خود را انتخاب کنید:",
         reply_markup=media_list_kb(items),
     )
     await callback.answer()
@@ -261,7 +259,7 @@ async def process_course_videos(callback: types.CallbackQuery, session: AsyncSes
         return
 
     await callback.message.edit_text(
-        "🎬 <b>بخش فیلم‌ها</b>\n\nلطفاً فیلم آموزشی مورد نظر خود را انتخاب کنید:",
+        "🎬 *بخش فیلم‌ها*\n\nلطفاً فیلم آموزشی مورد نظر خود را انتخاب کنید:",
         reply_markup=media_list_kb(items),
     )
     await callback.answer()
@@ -281,7 +279,7 @@ async def process_course_booklet(callback: types.CallbackQuery, session: AsyncSe
         return
 
     await callback.message.edit_text(
-        "📘 <b>بخش کتابچه‌ها</b>\n\nلطفاً کتابچه مورد نظر خود را انتخاب کنید:",
+        "📘 *بخش کتابچه‌ها*\n\nلطفاً کتابچه مورد نظر خود را انتخاب کنید:",
         reply_markup=media_list_kb(items),
     )
     await callback.answer()
@@ -354,13 +352,13 @@ async def _render_messages_page(
         status_line = "🎉 شما با موفقیت همه پیام‌های دوره را تکمیل کرده‌اید! می‌توانید پیام‌های قبلی را مرور کنید."
     else:
         status_line = (
-            f"🔓 پیام فعلی شما: <b>روز {next_day}</b>\n"
+            f"🔓 پیام فعلی شما: *روز {next_day}*\n"
             "پاسخ‌دهی به سوال هر روز برای باز شدن روز بعدی الزامی است."
         )
 
     text = (
-        "💬 <b>پیام‌های آموزشی ۴۰ روزه</b>\n\n"
-        f"📊 پیشرفت شما: <b>{answered_count} از {total_days} روز</b>\n"
+        "💬 *پیام‌های آموزشی ۴۰ روزه*\n\n"
+        f"📊 پیشرفت شما: *{answered_count} از {total_days} روز*\n"
         f"{status_line}\n\n"
         "لطفاً روز مورد نظر را انتخاب کنید:"
     )
@@ -414,14 +412,14 @@ async def _show_review_screen(
     )
 
     text = (
-        f"✅ <b>مرور پیام روز {day_msg.day}: {html.escape(day_msg.title)}</b>\n\n"
-        f"{html.escape(day_msg.message)}\n\n"
-        f"❓ <b>سوال:</b> {html.escape(day_msg.question)}\n"
-        f"📝 <b>پاسخ شما:</b> {html.escape(chosen_text)}\n\n"
-        f"{status_header}\n{html.escape(feedback_text)}"
+        f"✅ *مرور پیام روز {day_msg.day}: {day_msg.title}*\n\n"
+        f"{day_msg.message}\n\n"
+        f"❓ *سوال:* {day_msg.question}\n"
+        f"📝 *پاسخ شما:* {chosen_text}\n\n"
+        f"{status_header}\n{feedback_text}"
     )
     if day_msg.reference:
-        text += f"\n\n📚 <b>مرجع:</b> {html.escape(day_msg.reference)}"
+        text += f"\n\n📚 *مرجع:* {day_msg.reference}"
 
     await callback.message.edit_text(
         text,
@@ -463,24 +461,24 @@ async def process_open_day(callback: types.CallbackQuery, session: AsyncSession)
     viewed_ids = await _get_viewed_media_ids(session, user_id)
 
     lines = [
-        f"📅 <b>روز {day_msg.day} از {len(all_days)}: {html.escape(day_msg.title)}</b>",
+        f"📅 *روز {day_msg.day} از {len(all_days)}: {day_msg.title}*",
         "",
-        "📚 <b>پیش‌نیاز پیش از مشاهده پیام امروز:</b>",
+        "📚 *پیش‌نیاز پیش از مشاهده پیام امروز:*",
     ]
     if day_msg.reference:
-        lines.append(f"• {html.escape(day_msg.reference)}")
+        lines.append(f"• {day_msg.reference}")
     if ref_media:
         lines.append("")
-        lines.append("📎 <b>منابع مرتبط (از دکمه‌های زیر قابل دریافت است):</b>")
+        lines.append("📎 *منابع مرتبط (از دکمه‌های زیر قابل دریافت است):*")
         for m in ref_media:
             icon = MEDIA_TYPE_ICONS.get(m.media_type, "📄")
             seen_note = " (مشاهده‌شده ✅)" if m.id in viewed_ids else ""
-            lines.append(f"• {icon} {html.escape(m.title)}{seen_note}")
+            lines.append(f"• {icon} {m.title}{seen_note}")
 
     lines.extend([
         "",
-        "⚠️ <b>لطفاً ابتدا مرجع‌های بالا را مطالعه یا تماشا کنید</b> و سپس دکمه مشاهده پیام و سوال را بزنید.",
-        "📌 توجه: پاسخ‌دهی به سوال هر روز برای باز شدن روزهای بعدی <b>الزامی</b> است.",
+        "⚠️ *لطفاً ابتدا مرجع‌های بالا را مطالعه یا تماشا کنید* و سپس دکمه مشاهده پیام و سوال را بزنید.",
+        "📌 توجه: پاسخ‌دهی به سوال هر روز برای باز شدن روزهای بعدی *الزامی* است.",
     ])
 
     await callback.message.edit_text(
@@ -519,18 +517,18 @@ async def process_show_day_question(callback: types.CallbackQuery, session: Asyn
 
     options = day_msg.options or []
     options_lines = [
-        f"{_NUM_EMOJIS.get(i, f'{i}.')} {html.escape(opt)}"
+        f"{_NUM_EMOJIS.get(i, f'{i}.')} {opt}"
         for i, opt in enumerate(options, start=1)
     ]
 
-    header = f"📅 <b>روز {day_msg.day} از {len(all_days)} — {html.escape(day_msg.title)}</b>"
-    kind_line = f"🏷 <b>نوع:</b> {html.escape(day_msg.kind)}\n" if day_msg.kind else ""
+    header = f"📅 *روز {day_msg.day} از {len(all_days)} — {day_msg.title}*"
+    kind_line = f"🏷 *نوع:* {day_msg.kind}\n" if day_msg.kind else ""
 
     text = (
         f"{header}\n"
         f"{kind_line}\n"
-        f"{html.escape(day_msg.message)}\n\n"
-        f"❓ <b>سوال امروز:</b>\n{html.escape(day_msg.question)}\n\n"
+        f"{day_msg.message}\n\n"
+        f"❓ *سوال امروز:*\n{day_msg.question}\n\n"
         + "\n".join(options_lines)
         + "\n\n👇 لطفاً پاسخ خود را از دکمه‌های زیر انتخاب کنید (پاسخ‌دهی الزامی است):"
     )
@@ -599,12 +597,12 @@ async def process_answer_day_question(callback: types.CallbackQuery, session: As
     new_next_day = next((d.day for d in all_days if d.day not in answered_map), None)
 
     text = (
-        f"📅 <b>روز {day_msg.day} — {html.escape(day_msg.title)}</b>\n\n"
-        f"📝 <b>پاسخ انتخابی شما:</b>\n{html.escape(selected_text)}\n\n"
-        f"{status_header}\n{html.escape(feedback_text)}"
+        f"📅 *روز {day_msg.day} — {day_msg.title}*\n\n"
+        f"📝 *پاسخ انتخابی شما:*\n{selected_text}\n\n"
+        f"{status_header}\n{feedback_text}"
     )
     if new_next_day is None:
-        text += "\n\n🎉 <b>تبریک! شما با موفقیت تمام پیام‌های دوره ۴۰ روزه را به پایان رساندید.</b>"
+        text += "\n\n🎉 *تبریک! شما با موفقیت تمام پیام‌های دوره ۴۰ روزه را به پایان رساندید.*"
 
     await callback.message.edit_text(
         text,
