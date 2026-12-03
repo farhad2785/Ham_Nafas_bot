@@ -10,9 +10,11 @@ from aiogram.client.default import DefaultBotProperties
 from middlewares.logger import ActionLoggerMiddleware
 from middlewares.database import DbSessionMiddleware
 from database.engine import async_session, init_db
+from database.seed import seed_if_empty
 
-# ایمپورت روتر از فایل هندلر جدید
+# ایمپورت روتر از فایل‌های هندلر
 from handlers.registration import router as registration_router
+from handlers.course import router as course_router
 from handlers import surveys
 
 load_dotenv()
@@ -26,6 +28,8 @@ session = AiohttpSession(api=bale_server)
 async def main():
     # ساخت جداول در دیتابیس هنگام بالا آمدن ربات (در صورت عدم وجود)
     await init_db()
+    # بارگذاری اولیه منابع رسانه‌ای و پیام‌های ۴۰ روزه (فقط در صورت خالی بودن جداول)
+    await seed_if_empty()
     bot = Bot(
         token=TOKEN, #type: ignore
         session=session, 
@@ -40,6 +44,7 @@ async def main():
     
     # ثبت روترهای تفکیک شده
     dp.include_router(registration_router)
+    dp.include_router(course_router)
     dp.include_router(surveys.router)
     
     print("Ham-Nafas Bot is running on Bale...")

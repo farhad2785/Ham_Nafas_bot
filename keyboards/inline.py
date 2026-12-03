@@ -1,14 +1,23 @@
+from typing import Sequence
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+
+MEDIA_TYPE_ICONS = {
+    "booklet": "📘",
+    "video": "🎬",
+    "podcast": "🎧",
+}
+
 
 def start_registration_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📝 شروع ثبت‌نام", callback_data="start_registration")]
     ])
 
+
 def survey_keyboard(base_url: str, bale_id: int, survey_step: int):
     # چسباندن bale_id به انتهای لینک پرسیان
     dynamic_url = f"{base_url}?bale_id={bale_id}"
-    
+
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📝 ورود به فرم پرسشنامه", url=dynamic_url)],
         # در بخش callback_data شماره مرحله پرسشنامه را می‌فرستیم تا بدانیم کدام فرم باید چک شود
@@ -16,10 +25,12 @@ def survey_keyboard(base_url: str, bale_id: int, survey_step: int):
     ])
     return kb
 
+
 def ready_to_start_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🚀 آماده‌ای؟ بزن بریم", callback_data="start_course")]
     ])
+
 
 def course_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -29,26 +40,148 @@ def course_menu_kb():
         ],
         [
             InlineKeyboardButton(text="📘 کتابچه", callback_data="course_booklet"),
-            InlineKeyboardButton(text="💬 پیام کوتاه", callback_data="course_short_messages"),
-        ]
+            InlineKeyboardButton(text="💬 پیام‌ها", callback_data="course_messages"),
+        ],
     ])
 
-def podcasts_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎧 ارتباط و مراقبت موثر از بیمار در منزل", callback_data="podcast_1")],
-        [InlineKeyboardButton(text="🎧 شفقت به خود، ابزار بقا برای مراقبین", callback_data="podcast_2")],
-        [InlineKeyboardButton(text="🔙 بازگشت", callback_data="back_to_course_menu")]
-    ])
 
-def videos_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎬 اکسیژن تراپی در منزل", callback_data="video_1")],
-        [InlineKeyboardButton(text="🎬 اهمیت ترک سیگار", callback_data="video_2")],
-        [InlineKeyboardButton(text="🎬 ایمنی کپسول اکسیژن در منزل", callback_data="video_3")],
-        [InlineKeyboardButton(text="🎬 راهنمای ترک سیگار", callback_data="video_4")],
-        [InlineKeyboardButton(text="🎬 راهنمای جامع اسپری تنفسی", callback_data="video_5")],
-        [InlineKeyboardButton(text="🎬 سیگار الکترونیکی", callback_data="video_6")],
-        [InlineKeyboardButton(text="🎬 مراقبت در منزل از بیماران", callback_data="video_7")],
-        [InlineKeyboardButton(text="🎬 نحوه استفاده از کپسول استنشاقی", callback_data="video_8")],
-        [InlineKeyboardButton(text="🔙 بازگشت", callback_data="back_to_course_menu")]
+def media_list_kb(items: Sequence, back_callback: str = "back_to_course_menu") -> InlineKeyboardMarkup:
+    """ساخت داینامیک منوی منابع رسانه‌ای (پادکست، فیلم، کتابچه) بر اساس رکوردهای دیتابیس."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for item in items:
+        icon = MEDIA_TYPE_ICONS.get(item.media_type, "📄")
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{icon} {item.title}",
+                callback_data=f"media:{item.id}",
+            )
+        ])
+    rows.append([InlineKeyboardButton(text="🔙 بازگشت", callback_data=back_callback)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def messages_list_kb(
+    days: Sequence,
+    answered_days: set[int],
+    next_day: int | None,
+    page: int,
+    total_pages: int,
+) -> InlineKeyboardMarkup:
+    """منوی صفحه‌بندی‌شده پیام‌های ۴۰ روزه با نمایش وضعیت هر روز (پاسخ‌داده‌شده / باز / قفل)."""
+    rows: list[list[InlineKeyboardButton]] = []
+
+    if next_day is not None:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"📌 ادامه دوره — پیام روز {next_day}",
+                callback_data=f"msg_day:{next_day}",
+            )
+        ])
+
+    for d in days:
+        if d.day in answered_days:
+            icon = "✅"
+        elif d.day == next_day:
+            icon = "🔓"
+        else:
+            icon = "🔒"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{icon} روز {d.day}: {d.title}",
+                callback_data=f"msg_day:{d.day}",
+            )
+        ])
+
+    if total_pages > 1:
+        nav_row: list[InlineKeyboardButton] = []
+        if page > 1:
+            nav_row.append(InlineKeyboardButton(text="◀️ قبلی", callback_data=f"msg_page:{page - 1}"))
+        nav_row.append(InlineKeyboardButton(text=f"صفحه {page} از {total_pages}", callback_data="msg_noop"))
+        if page < total_pages:
+            nav_row.append(InlineKeyboardButton(text="بعدی ▶️", callback_data=f"msg_page:{page + 1}"))
+        rows.append(nav_row)
+
+    rows.append([InlineKeyboardButton(text="🔙 بازگشت به منوی دوره", callback_data="back_to_course_menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def message_reference_kb(
+    day: int,
+    ref_media_items: Sequence,
+    viewed_media_ids: set[str],
+) -> InlineKeyboardMarkup:
+    """کیبورد صفحه پیش‌نیاز (رفرنس) قبل از نمایش پیام و سوال هر روز."""
+    rows: list[list[InlineKeyboardButton]] = []
+
+    for item in ref_media_items:
+        icon = MEDIA_TYPE_ICONS.get(item.media_type, "📄")
+        seen_badge = " ✅" if item.id in viewed_media_ids else ""
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{icon} {item.title}{seen_badge}",
+                callback_data=f"ref_media:{day}:{item.id}",
+            )
+        ])
+
+    rows.append([
+        InlineKeyboardButton(
+            text="✅ مرجع را مطالعه/تماشا کردم — مشاهده پیام و سوال",
+            callback_data=f"msg_show:{day}",
+        )
     ])
+    rows.append([
+        InlineKeyboardButton(
+            text="🔙 بازگشت به لیست پیام‌ها",
+            callback_data="course_messages",
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def message_question_kb(day: int, options: list[str]) -> InlineKeyboardMarkup:
+    """کیبورد گزینه‌های پاسخ برای سوال هر روز (بدون امکان رد کردن)."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, opt in enumerate(options, start=1):
+        label = opt if len(opt) <= 55 else f"{opt[:52]}..."
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{idx}. {label}",
+                callback_data=f"msg_ans:{day}:{idx}",
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def message_feedback_kb(day: int, next_day: int | None) -> InlineKeyboardMarkup:
+    """کیبورد پس از ثبت پاسخ و نمایش بازخورد."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if next_day is not None:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"➡️ رفتن به پیام روز {next_day}",
+                callback_data=f"msg_day:{next_day}",
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(text="📋 لیست پیام‌ها", callback_data="course_messages"),
+        InlineKeyboardButton(text="🏠 منوی دوره", callback_data="back_to_course_menu"),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def message_review_kb(day: int, ref_media_items: Sequence) -> InlineKeyboardMarkup:
+    """کیبورد مرور پیام‌های پاسخ‌داده‌شده قبلی."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for item in ref_media_items:
+        icon = MEDIA_TYPE_ICONS.get(item.media_type, "📄")
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{icon} {item.title}",
+                callback_data=f"ref_media:{day}:{item.id}",
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(text="📋 بازگشت به لیست پیام‌ها", callback_data="course_messages"),
+        InlineKeyboardButton(text="🏠 منوی دوره", callback_data="back_to_course_menu"),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
