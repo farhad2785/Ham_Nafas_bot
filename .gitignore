@@ -68,3 +68,14 @@ db_data/
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+
+# ==============================
+# 6. Logs, Backups & Large Media
+# ==============================
+*.log
+bot.log
+backup.sql
+media/booklet/
+media/podcasts/
+media/videos/
+
