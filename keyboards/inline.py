@@ -68,14 +68,20 @@ def course_menu_kb():
     ])
 
 
-def media_list_kb(items: Sequence, back_callback: str = "back_to_course_menu") -> InlineKeyboardMarkup:
+def media_list_kb(
+    items: Sequence,
+    back_callback: str = "back_to_course_menu",
+    viewed_media_ids: set[str] | None = None,
+) -> InlineKeyboardMarkup:
     """ساخت داینامیک منوی منابع رسانه‌ای (پادکست، فیلم، کتابچه) بر اساس رکوردهای دیتابیس."""
+    viewed = viewed_media_ids or set()
     rows: list[list[InlineKeyboardButton]] = []
     for item in items:
         icon = MEDIA_TYPE_ICONS.get(item.media_type, "📄")
+        seen_badge = " ✅" if item.id in viewed else ""
         rows.append([
             InlineKeyboardButton(
-                text=f"{icon} {item.title}",
+                text=f"{icon} {item.title}{seen_badge}",
                 callback_data=f"media:{item.id}",
             )
         ])

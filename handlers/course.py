@@ -217,6 +217,36 @@ def _format_feedback_for_response(
     return None, "💡 *پاسخ شما ثبت شد*", day_msg.feedback_neutral or "سپاس از پاسخ شما."
 
 
+async def _build_course_menu_text(session: AsyncSession, user_id: int) -> str:
+    active_media = list(
+        await session.scalars(select(MediaItem).where(MediaItem.is_active.is_(True)))
+    )
+    viewed_ids = await _get_viewed_media_ids(session, user_id)
+    all_days, answered_map, _ = await _get_user_progress(session, user_id)
+
+    def _count(mtype: str) -> tuple[int, int]:
+        ids = [m.id for m in active_media if m.media_type == mtype]
+        return sum(1 for mid in ids if mid in viewed_ids), len(ids)
+
+    b_done, b_total = _count("booklet")
+    p_done, p_total = _count("podcast")
+    v_done, v_total = _count("video")
+    m_done, m_total = len(answered_map), len(all_days)
+
+    def _badge(done: int, total: int) -> str:
+        return " ✅" if total > 0 and done >= total else ""
+
+    return (
+        "📚 به بخش محتوای توانمندسازی دوره «همراه مراقب» خوش آمدید!\n\n"
+        "📊 *پیشرفت شما در دوره:*\n"
+        f"• 📘 کتابچه: {b_done} از {b_total}{_badge(b_done, b_total)}\n"
+        f"• 🎙 پادکست‌ها: {p_done} از {p_total}{_badge(p_done, p_total)}\n"
+        f"• 🎬 فیلم‌ها: {v_done} از {v_total}{_badge(v_done, v_total)}\n"
+        f"• 💬 پیام‌ها: {m_done} از {m_total}{_badge(m_done, m_total)}\n\n"
+        "لطفاً یکی از بخش‌های زیر را انتخاب کنید:"
+    )
+
+
 # ==========================================
 # منوی اصلی دوره و منابع رسانه‌ای داینامیک
 # ==========================================
@@ -226,8 +256,9 @@ async def process_start_course(callback: types.CallbackQuery, state: FSMContext,
     if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
         await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
         return
+    menu_text = await _build_course_menu_text(session, callback.from_user.id)
     await callback.message.answer(
-        COURSE_MENU_TEXT,
+        menu_text,
         reply_markup=course_menu_kb(),
     )
     await callback.answer()
@@ -238,8 +269,9 @@ async def process_back_to_course_menu(callback: types.CallbackQuery, state: FSMC
     if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
         await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
         return
+    menu_text = await _build_course_menu_text(session, callback.from_user.id)
     await callback.message.edit_text(
-        COURSE_MENU_TEXT,
+        menu_text,
         reply_markup=course_menu_kb(),
     )
     await callback.answer()
@@ -255,9 +287,10 @@ async def process_course_podcasts(callback: types.CallbackQuery, state: FSMConte
         await callback.answer("⚠️ در حال حاضر پادکستی در سیستم ثبت نشده است.", show_alert=True)
         return
 
+    viewed_ids = await _get_viewed_media_ids(session, callback.from_user.id)
     await callback.message.edit_text(
         "🎙 *بخش پادکست‌ها*\n\nلطفاً پادکست مورد نظر خود را انتخاب کنید:",
-        reply_markup=media_list_kb(items),
+        reply_markup=media_list_kb(items, viewed_media_ids=viewed_ids),
     )
     await callback.answer()
 
@@ -272,9 +305,10 @@ async def process_course_videos(callback: types.CallbackQuery, state: FSMContext
         await callback.answer("⚠️ در حال حاضر فیلم آموزشی در سیستم ثبت نشده است.", show_alert=True)
         return
 
+    viewed_ids = await _get_viewed_media_ids(session, callback.from_user.id)
     await callback.message.edit_text(
         "🎬 *بخش فیلم‌ها*\n\nلطفاً فیلم آموزشی مورد نظر خود را انتخاب کنید:",
-        reply_markup=media_list_kb(items),
+        reply_markup=media_list_kb(items, viewed_media_ids=viewed_ids),
     )
     await callback.answer()
 
@@ -298,9 +332,10 @@ async def process_course_booklet(callback: types.CallbackQuery, state: FSMContex
             )
         return
 
+    viewed_ids = await _get_viewed_media_ids(session, callback.from_user.id)
     await callback.message.edit_text(
         "📘 *بخش کتابچه‌ها*\n\nلطفاً کتابچه مورد نظر خود را انتخاب کنید:",
-        reply_markup=media_list_kb(items),
+        reply_markup=media_list_kb(items, viewed_media_ids=viewed_ids),
     )
     await callback.answer()
 
