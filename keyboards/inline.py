@@ -26,6 +26,16 @@ def survey_keyboard(base_url: str, bale_id: int, survey_step: int):
     return kb
 
 
+def post_survey_keyboard(base_url: str, bale_id: int, survey_step: int):
+    """کیبورد پرسشنامه پس‌آزمون (پس از اتمام کامل آموزش‌ها)."""
+    dynamic_url = f"{base_url}?bale_id={bale_id}"
+
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📝 ورود به پرسشنامه پس‌آزمون", url=dynamic_url)],
+        [InlineKeyboardButton(text="✅ پرسشنامه پس‌آزمون را تکمیل کردم", callback_data=f"check_post_survey_{survey_step}")]
+    ])
+
+
 def ready_to_start_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🚀 آماده‌ای؟ بزن بریم", callback_data="start_course")]

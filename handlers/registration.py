@@ -12,6 +12,7 @@ from database.models import User, Caregiver, Patient
 from sqlalchemy.orm import selectinload
 from states.registration import RegistrationForm
 from states.surveys import SurveyFlow
+from handlers.surveys import check_and_enforce_post_surveys
 from keyboards.inline import (
     start_registration_kb,
     survey_keyboard,
@@ -174,6 +175,9 @@ async def cmd_start(message: types.Message, state: FSMContext, session: AsyncSes
             reply_markup=survey_keyboard(SURVEY_URLS[3], bale_id, 3)
         )
     else:
+        # اگر کل دوره (همه رسانه‌ها + ۴۰ پیام) تمام شده باشد، پس‌آزمون اجباری می‌شود
+        if await check_and_enforce_post_surveys(message, state, session, bale_id):
+            return
         # حالت چهارم: همه شناسه‌ها پر هستند یا اجبار پرسشنامه خاموش است
         await send_survey_report_and_course(message, state, user, session)
 

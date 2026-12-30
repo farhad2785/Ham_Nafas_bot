@@ -3,6 +3,7 @@ from pathlib import Path
 
 import aiohttp
 from aiogram import F, Router, types
+from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +14,7 @@ from database.models import (
     UserDailyResponse,
     UserMediaView,
 )
+from handlers.surveys import check_and_enforce_post_surveys
 from keyboards.inline import (
     MEDIA_TYPE_ICONS,
     course_menu_kb,
@@ -220,7 +222,10 @@ def _format_feedback_for_response(
 # ==========================================
 
 @router.callback_query(F.data == "start_course")
-async def process_start_course(callback: types.CallbackQuery):
+async def process_start_course(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     await callback.message.answer(
         COURSE_MENU_TEXT,
         reply_markup=course_menu_kb(),
@@ -229,7 +234,10 @@ async def process_start_course(callback: types.CallbackQuery):
 
 
 @router.callback_query(F.data == "back_to_course_menu")
-async def process_back_to_course_menu(callback: types.CallbackQuery):
+async def process_back_to_course_menu(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     await callback.message.edit_text(
         COURSE_MENU_TEXT,
         reply_markup=course_menu_kb(),
@@ -238,7 +246,10 @@ async def process_back_to_course_menu(callback: types.CallbackQuery):
 
 
 @router.callback_query(F.data == "course_podcasts")
-async def process_course_podcasts(callback: types.CallbackQuery, session: AsyncSession):
+async def process_course_podcasts(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     items = await _get_active_media_by_type(session, "podcast")
     if not items:
         await callback.answer("⚠️ در حال حاضر پادکستی در سیستم ثبت نشده است.", show_alert=True)
@@ -252,7 +263,10 @@ async def process_course_podcasts(callback: types.CallbackQuery, session: AsyncS
 
 
 @router.callback_query(F.data == "course_videos")
-async def process_course_videos(callback: types.CallbackQuery, session: AsyncSession):
+async def process_course_videos(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     items = await _get_active_media_by_type(session, "video")
     if not items:
         await callback.answer("⚠️ در حال حاضر فیلم آموزشی در سیستم ثبت نشده است.", show_alert=True)
@@ -266,7 +280,10 @@ async def process_course_videos(callback: types.CallbackQuery, session: AsyncSes
 
 
 @router.callback_query(F.data == "course_booklet")
-async def process_course_booklet(callback: types.CallbackQuery, session: AsyncSession):
+async def process_course_booklet(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     items = await _get_active_media_by_type(session, "booklet")
     if not items:
         await callback.answer("⚠️ در حال حاضر کتابچه‌ای در سیستم ثبت نشده است.", show_alert=True)
@@ -275,7 +292,10 @@ async def process_course_booklet(callback: types.CallbackQuery, session: AsyncSe
     # اگر بیش از یک کتابچه در دیتابیس باشد منوی داینامیک نمایش داده می‌شود، در غیر این صورت مستقیم ارسال می‌شود
     if len(items) == 1:
         await callback.answer("⏳ در حال ارسال کتابچه...")
-        await _send_media_item(callback, session, items[0])
+        if await _send_media_item(callback, session, items[0]):
+            await check_and_enforce_post_surveys(
+                callback.message, state, session, callback.from_user.id, just_finished=True
+            )
         return
 
     await callback.message.edit_text(
@@ -286,7 +306,10 @@ async def process_course_booklet(callback: types.CallbackQuery, session: AsyncSe
 
 
 @router.callback_query(F.data.startswith("media:"))
-async def process_send_media(callback: types.CallbackQuery, session: AsyncSession):
+async def process_send_media(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     media_id = callback.data.split(":", 1)[1]
     item = await session.get(MediaItem, media_id)
     if not item or not item.is_active:
@@ -296,11 +319,17 @@ async def process_send_media(callback: types.CallbackQuery, session: AsyncSessio
     labels = {"podcast": "پادکست", "video": "فیلم", "booklet": "کتابچه"}
     label = labels.get(item.media_type, "فایل")
     await callback.answer(f"⏳ در حال ارسال {label}...")
-    await _send_media_item(callback, session, item)
+    if await _send_media_item(callback, session, item):
+        await check_and_enforce_post_surveys(
+            callback.message, state, session, callback.from_user.id, just_finished=True
+        )
 
 
 @router.callback_query(F.data.startswith("ref_media:"))
-async def process_send_reference_media(callback: types.CallbackQuery, session: AsyncSession):
+async def process_send_reference_media(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     parts = callback.data.split(":", 2)
     if len(parts) != 3:
         await callback.answer()
@@ -314,7 +343,10 @@ async def process_send_reference_media(callback: types.CallbackQuery, session: A
     labels = {"podcast": "پادکست", "video": "فیلم", "booklet": "کتابچه"}
     label = labels.get(item.media_type, "فایل")
     await callback.answer(f"⏳ در حال ارسال {label} مرجع...")
-    await _send_media_item(callback, session, item)
+    if await _send_media_item(callback, session, item):
+        await check_and_enforce_post_surveys(
+            callback.message, state, session, callback.from_user.id, just_finished=True
+        )
 
 
 # ==========================================
@@ -376,7 +408,10 @@ async def _render_messages_page(
 
 
 @router.callback_query(F.data == "course_messages")
-async def process_course_messages(callback: types.CallbackQuery, session: AsyncSession):
+async def process_course_messages(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
+    if await check_and_enforce_post_surveys(callback.message, state, session, callback.from_user.id):
+        await callback.answer("📝 لطفاً ابتدا پرسشنامه‌های پس‌آزمون را تکمیل کنید.", show_alert=True)
+        return
     await _render_messages_page(callback, session, page=None)
     await callback.answer()
 
@@ -541,7 +576,7 @@ async def process_show_day_question(callback: types.CallbackQuery, session: Asyn
 
 
 @router.callback_query(F.data.startswith("msg_ans:"))
-async def process_answer_day_question(callback: types.CallbackQuery, session: AsyncSession):
+async def process_answer_day_question(callback: types.CallbackQuery, state: FSMContext, session: AsyncSession):
     parts = callback.data.split(":")
     if len(parts) != 3:
         await callback.answer()
@@ -609,3 +644,7 @@ async def process_answer_day_question(callback: types.CallbackQuery, session: As
         reply_markup=message_feedback_kb(day_num, new_next_day),
     )
     await callback.answer("✅ پاسخ شما ثبت شد.")
+    if new_next_day is None:
+        await check_and_enforce_post_surveys(
+            callback.message, state, session, user_id, just_finished=True
+        )

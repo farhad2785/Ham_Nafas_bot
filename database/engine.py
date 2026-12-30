@@ -1,5 +1,6 @@
 import os
 from dotenv import load_dotenv
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 from .models import Base
@@ -18,5 +19,9 @@ async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False
 
 async def init_db():
     async with engine.begin() as conn:
-        # ایجاد جداول در صورت عدم وجود (در پروداکشن از Alembic استفاده می‌شود)
+        # ایجاد جداول در صورت عدم وجود
         await conn.run_sync(Base.metadata.create_all)
+        # افزودن ستون‌های پس‌آزمون به جدول users در دیتابیس‌های موجود
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS post_survey1_submission_id VARCHAR(50)"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS post_survey2_submission_id VARCHAR(50)"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS post_survey3_submission_id VARCHAR(50)"))

@@ -21,10 +21,15 @@ class User(Base):
     bale_id = Column(BigInteger, primary_key=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
-    # فیلدهای جدید برای ردیابی پیشرفت کاربر
+    # فیلدهای ردیابی پیشرفت پرسشنامه‌های پیش‌آزمون
     survey1_submission_id = Column(String(50), nullable=True)
     survey2_submission_id = Column(String(50), nullable=True)
     survey3_submission_id = Column(String(50), nullable=True)
+
+    # فیلدهای ردیابی پیشرفت پرسشنامه‌های پس‌آزمون (پس از اتمام کامل دوره)
+    post_survey1_submission_id = Column(String(50), nullable=True)
+    post_survey2_submission_id = Column(String(50), nullable=True)
+    post_survey3_submission_id = Column(String(50), nullable=True)
     
     # ارتباط یک‌‌به‌یک با مراقب و بیمار
     caregiver = relationship("Caregiver", back_populates="user", uselist=False)
